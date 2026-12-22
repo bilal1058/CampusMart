@@ -1,0 +1,153 @@
+// Prisma schema for CampusMart - Multi-Vendor Campus Marketplace
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String
+  passwordHash String @map("password_hash")
+  role      String   @default("BUYER")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  vendor     Vendor?
+  orders     Order[]
+  reviews    Review[]
+  wishlist   WishlistItem[]
+
+  @@map("users")
+}
+
+model Vendor {
+  id        String   @id @default(cuid())
+  ownerId   String   @unique @map("owner_id")
+  owner     User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  slug      String   @unique
+  name      String
+  description String?
+  status    String   @default("PENDING")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  products  Product[]
+  orders    Order[]
+
+  @@map("vendors")
+}
+
+model Category {
+  id        String   @id @default(cuid())
+  parentId  String?  @map("parent_id")
+  parent    Category? @relation("CategoryChildren", fields: [parentId], references: [id])
+  children  Category[] @relation("CategoryChildren")
+  slug      String
+  name      String
+  path      String
+
+  products  Product[]
+
+  @@map("categories")
+  @@index([parentId])
+  @@index([slug])
+}
+
+model Product {
+  id        String   @id @default(cuid())
+  vendorId  String   @map("vendor_id")
+  vendor    Vendor   @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  categoryId String? @map("category_id")
+  category  Category? @relation(fields: [categoryId], references: [id])
+  title     String
+  description String?
+  priceCents Int     @map("price_cents")
+  stock     Int      @default(0)
+  status    String   @default("DRAFT")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  images    ProductImage[]
+  orderItems OrderItem[]
+  reviews   Review[]
+  wishlist  WishlistItem[]
+
+  @@map("products")
+  @@index([vendorId])
+  @@index([categoryId])
+  @@index([status])
+  @@index([stock])
+}
+
+model ProductImage {
+  id        String   @id @default(cuid())
+  productId String   @map("product_id")
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  url       String
+  position  Int      @default(0)
+
+  @@map("product_images")
+  @@index([productId])
+}
+
+model Order {
+  id        String   @id @default(cuid())
+  buyerId   String   @map("buyer_id")
+  buyer     User     @relation(fields: [buyerId], references: [id])
+  vendorId  String?  @map("vendor_id")
+  vendor    Vendor?  @relation(fields: [vendorId], references: [id])
+  status    String   @default("RESERVED")
+  totalCents Int     @map("total_cents")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  items     OrderItem[]
+
+  @@map("orders")
+  @@index([buyerId])
+  @@index([vendorId])
+  @@index([status])
+}
+
+model OrderItem {
+  id             String   @id @default(cuid())
+  orderId        String   @map("order_id")
+  order          Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId      String   @map("product_id")
+  product        Product  @relation(fields: [productId], references: [id])
+  quantity       Int
+  unitPriceCents Int     @map("unit_price_cents")
+
+  @@map("order_items")
+  @@index([orderId])
+  @@index([productId])
+}
+
+model Review {
+  id        String   @id @default(cuid())
+  productId String   @map("product_id")
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  userId    String   @map("user_id")
+  user      User     @relation(fields: [userId], references: [id])
+  rating    Int
+  body      String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("reviews")
+  @@index([productId])
+  @@index([userId])
+  @@unique([productId, userId], name: "reviews_product_user_unique")
+}
+
+model WishlistItem {
+  userId    String   @map("user_id")
+  productId String   @map("product_id")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@id([userId, productId])
+  @@map("wishlist_items")
+  @@index([productId])
+}
