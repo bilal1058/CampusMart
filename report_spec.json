@@ -41,6 +41,6 @@
     {"type": "h1", "text": "Key Features"},
     {"type": "p", "text": "Role-based access control (buyer, vendor, admin), atomic stock decrement on purchase, protected route middleware, ISR/SSG/SSR rendering strategies, seeded database with 5000 orders, 2000 reviews, and 2000 product images, and a full multi-role checkout flow."},
     {"type": "h1", "text": "GitHub Repository"},
-    {"type": "p", "text": "The project source code is available on GitHub: https://github.com/USERNAME/CampusMart (link to be added after repository creation)"}
+    {"type": "p", "text": "The project source code is available on GitHub: https://github.com/bilal1058/CampusMart"}
   ]
 }
