@@ -1,12 +1,5 @@
-import Link from "next/link";
 import { Navbar } from "@/components/navbar";
 import { Footer } from "@/components/footer";
-
-const SHOP_NAV = [
-  { href: "/products", label: "Catalogue" },
-  { href: "/categories", label: "Categories" },
-  { href: "/vendors", label: "Vendors" },
-];
 
 export default function ShopLayout({
   children,
@@ -14,23 +7,11 @@ export default function ShopLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col min-h-sw">
+    <div className="flex flex-col min-h-screen">
       <Navbar />
-      <div className="max-w-7xl mx-auto px-4 py-8">
-        <nav className="flex flex-wrap gap-2 mb-6 text-sm font-medium">
-          {SHOP_NAV.map((n) => (
-            <Link
-              key={n.href}
-              href={n.href}
-              className="rounded-md border border-transparent px-3 py-1.5 hover:border-border transition-colors"
-              aria-label={n.label}
-            >
-              {n.label}
-            </Link>
-          ))}
-        </nav>
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {children}
-      </div>
+      </main>
       <Footer />
     </div>
   );

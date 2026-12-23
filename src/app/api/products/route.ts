@@ -18,7 +18,7 @@ export async function GET(request: Request) {
   const products = await db.product.findMany({
     where: {
       status: "PUBLISHED",
-      ...(q ? { OR: [{ title: { contains: q, mode: "insensitive" } }, { description: { contains: q, mode: "insensitive" } }] } : {}),
+      ...(q ? { OR: [{ title: { contains: q } }, { description: { contains: q } }] } : {}),
       ...(category ? { categoryId: category } : {}),
       ...(cursor ? { id: { gt: cursor } } : {}),
     },

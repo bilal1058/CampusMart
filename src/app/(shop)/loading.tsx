@@ -14,5 +14,3 @@ export default function CatalogueLoading() {
     </div>
   );
 }
-
-import { Skeleton } from "@/components/ui/skeleton";

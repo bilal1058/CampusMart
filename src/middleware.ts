@@ -1,36 +1,45 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
-// Routes that require authentication
 const protectedPrefixes = ["/account", "/vendor", "/admin"];
-// Public routes that redirect authenticated users to home
 const authRoutes = ["/login", "/register"];
 
-// Internal relative path check to prevent open redirects
 function isInternalPath(path: string) {
   return path.startsWith("/") && !path.startsWith("//") && !path.includes("://");
 }
 
-export function middleware(request: NextRequest) {
-  const { pathname } = request.nextUrl;
-  const session = request.cookies.get("campusmart_session")?.value;
-  const isAuthenticated = Boolean(session);
+function hasValidSessionCookie(value: string | undefined): boolean {
+  if (!value) return false;
+  try {
+    const json = atob(value.replace(/-/g, "+").replace(/_/g, "/"));
+    const parsed = JSON.parse(json);
+    return Boolean(parsed?.sub && parsed?.role);
+  } catch {
+    return false;
+  }
+}
 
-  // Auth routes: redirect authenticated users to /
+export function middleware(request: NextRequest) {
+  const { pathname, search } = request.nextUrl;
+  const token = request.cookies.get("campusmart_session")?.value;
+  const isAuthenticated = hasValidSessionCookie(token);
+
   if (authRoutes.some((p) => pathname === p || pathname.startsWith(p + "/"))) {
     if (isAuthenticated) {
       const next = request.nextUrl.searchParams.get("next");
-      return NextResponse.redirect(new URL(isInternalPath(next || "") ? next : "/", request.url));
+      const redirectTo = next && isInternalPath(next) ? next : "/";
+      return NextResponse.redirect(new URL(redirectTo, request.url));
     }
     return NextResponse.next();
   }
 
-  // Protected routes: redirect unauthenticated to /login?next=...
   if (protectedPrefixes.some((p) => pathname === p || pathname.startsWith(p + "/"))) {
     if (!isAuthenticated) {
       const loginUrl = new URL("/login", request.url);
-      loginUrl.searchParams.set("next", pathname);
-      return NextResponse.redirect(loginUrl);
+      loginUrl.searchParams.set("next", pathname + search);
+      const res = NextResponse.redirect(loginUrl);
+      if (token) res.cookies.delete("campusmart_session");
+      return res;
     }
   }
 

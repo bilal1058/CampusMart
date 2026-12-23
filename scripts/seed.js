@@ -26,6 +26,24 @@ const LAST = ["Khan", "Malik", "Raza", "Syed", "Butt", "Sheikh", "Awan", "Mirza"
 function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
 function slugify(s) { return s.toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9-]/g, ""); }
 
+// Real product photos from Unsplash (next.config.ts already allows images.unsplash.com).
+const REAL_IMAGE_URLS = [
+  "https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=400&q=80&fit=crop",
+  "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=400&q=80&fit=crop",
+  "https://images.unsplash.com/photo-1523381210434-271e8be1f52b?w=400&q=80&fit=crop",
+  "https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=400&q=80&fit=crop",
+  "https://images.unsplash.com/photo-1516483638261-f4dbaf036963?w=400&q=80&fit=crop",
+  "https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?w=400&q=80&fit=crop",
+  "https://images.unsplash.com/photo-1503023345310-bd7c1de61c7d?w=400&q=80&fit=crop",
+  "https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=400&q=80&fit=crop",
+  "https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=400&q=80&fit=crop",
+  "https://images.unsplash.com/photo-1513104890138-7c749659a591?w=400&q=80&fit=crop",
+  "https://images.unsplash.com/photo-1515378791036-0648a3ef77b2?w=400&q=80&fit=crop",
+  "https://images.unsplash.com/photo-1519389950473-47ba0277781c?w=400&q=80&fit=crop",
+  "https://images.unsplash.com/photo-1522202176988-66273c2fd55f?w=400&q=80&fit=crop",
+  "https://images.unsplash.com/photo-1529626455594-4ff0802cfb7e?w=400&q=80&fit=crop",
+];
+
 async function main() {
   await db.$connect();
 
@@ -174,32 +192,37 @@ async function main() {
   }
   await db.wishlistItem.createMany({ data: wishlist });
 
-  // ---- 7. Product images: one placeholder image per product ----
+  // ---- 7. Product images: one real photo per product (Unsplash) ----
   console.log("Seeding product images...");
-  const allProducts = await db.product.findMany({ select: { id: true } });
-  const productImages = allProducts.map((p, idx) => ({
-    id: `img_${String(idx).padStart(7, "0")}`,
-    productId: p.id,
-    url: `https://via.placeholder.com/400x400.png?text=Product+${idx + 1}`,
-    position: 0,
-  }));
+  await db.productImage.deleteMany();
+  const allProducts = await db.product.findMany({ select: { id: true, title: true } });
+  const titleImgMap = [
+    ["calculus textbook", "/images/products/calculus-textbook.jpg"],
+    ["wireless mouse", "/images/products/wireless-mouse.jpg"],
+    ["notebook set", "/images/products/notebook-set.jpg"],
+    ["desk lamp", "/images/products/desk-lamp.jpg"],
+    ["hoodie", "/images/products/hoodie.jpg"],
+    ["cap", "/images/products/cap.jpg"],
+    ["snack pack", "/images/products/snack-pack.jpg"],
+    ["water bottle", "/images/products/water-bottle.jpg"],
+    ["laptop stand", "/images/products/laptop-stand.jpg"],
+    ["headphones", "/images/products/headphones.jpg"],
+  ];
+  const productImages = allProducts.map((p, idx) => {
+    const lower = p.title.toLowerCase();
+    const match = titleImgMap.find(([key]) => lower.includes(key));
+    return {
+      id: `img_${String(idx).padStart(7, "0")}`,
+      productId: p.id,
+      url: match ? match[1] : "/images/products/notebook-set.jpg",
+      position: 0,
+    };
+  });
   await db.productImage.createMany({ data: productImages });
 
   const orderItemsTotal = orderPlans.reduce((sum, p) => sum + p.items.length, 0);
 
-  // ---- 7. Product images: one placeholder image per product ----
-  console.log("Seeding product images...");
-  const allProducts = await db.product.findMany({ select: { id: true } });
-  const productImages = allProducts.map((p, idx) => ({
-    id: `img_${String(idx).padStart(7, "0")}`,
-    productId: p.id,
-    url: `https://via.placeholder.com/400x400.png?text=Product+${idx + 1}`,
-    position: 0,
-  }));
-  await db.productImage.createMany({ data: productImages });
-
   console.log(`Seed complete: users, vendors, categories, products, ${orderPlans.length} orders, ${orderItemsTotal} order items, ${reviews.length} reviews, ${wishlist.length} wishlist items, ${productImages.length} product images.`);
-}
 }
 
 main()

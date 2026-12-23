@@ -1,163 +1,199 @@
 import { db } from "@/lib/db";
 import Link from "next/link";
+import { Suspense } from "react";
+import { ProductCard } from "@/components/product-card";
+import { CatalogueFilters } from "@/components/catalogue-filters";
+import { ChevronLeft, ChevronRight, PackageSearch } from "lucide-react";
 
-export const revalidate = 60; // ISR: revalidate every 60 seconds
+export const dynamic = "force-dynamic";
+export const metadata = { title: "Catalogue" };
 
 interface CataloguePageProps {
-  searchParams: Promise<{ q?: string; category?: string; min?: string; max?: string; sort?: string; page?: string }>;
+  searchParams: Promise<{
+    q?: string;
+    category?: string;
+    min?: string;
+    max?: string;
+    sort?: string;
+    page?: string;
+  }>;
 }
 
 export default async function CataloguePage({ searchParams }: CataloguePageProps) {
   const { q, category, min, max, sort, page } = await searchParams;
-  const pageNum = Math.max(parseInt(page || "1", 10), 1);
+  const parsedPage = parseInt(page || "1", 10);
+  const pageNum = Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1;
   const pageSize = 12;
   const skip = (pageNum - 1) * pageSize;
 
-  const minPrice = min ? parseInt(min, 10) : undefined;
-  const maxPrice = max ? parseInt(max, 10) : undefined;
+  // User enters prices in Rs., DB stores paisa/cents
+  const minRs = min ? parseInt(min, 10) : NaN;
+  const maxRs = max ? parseInt(max, 10) : NaN;
+  const minCents = Number.isFinite(minRs) ? minRs * 100 : undefined;
+  const maxCents = Number.isFinite(maxRs) ? maxRs * 100 : undefined;
 
-  const orderBy: Record<string, string> = {
-    "price-asc": "priceCents asc",
-    "price-desc": "priceCents desc",
-    "newest": "createdAt desc",
-  };
-  const order = orderBy[sort || ""] || "createdAt desc";
+  const orderBy =
+    sort === "price-asc"
+      ? { priceCents: "asc" as const }
+      : sort === "price-desc"
+      ? { priceCents: "desc" as const }
+      : { createdAt: "desc" as const };
 
-  const [products, total] = await Promise.all([
-    db.product.findMany({
-      where: {
-        status: "PUBLISHED",
-        ...(q ? {
+  const where = {
+    status: "PUBLISHED",
+    ...(q
+      ? {
           OR: [
-            { title: { contains: q, mode: "insensitive" } },
-            { description: { contains: q, mode: "insensitive" } },
-            { vendor: { name: { contains: q, mode: "insensitive" } } },
+            { title: { contains: q } },
+            { description: { contains: q } },
+            { vendor: { name: { contains: q } } },
           ],
-        } : {}),
-        ...(category ? { categoryId: category } : {}),
-        ...(minPrice !== undefined || maxPrice !== undefined ? {
+        }
+      : {}),
+    ...(category ? { categoryId: category } : {}),
+    ...(minCents !== undefined || maxCents !== undefined
+      ? {
           priceCents: {
-            ...(minPrice !== undefined ? { gte: minPrice } : {}),
-            ...(maxPrice !== undefined ? { lte: maxPrice } : {}),
+            ...(minCents !== undefined ? { gte: minCents } : {}),
+            ...(maxCents !== undefined ? { lte: maxCents } : {}),
           },
-        } : {}),
-      },
+        }
+      : {}),
+  };
+
+  const [products, total, categories] = await Promise.all([
+    db.product.findMany({
+      where,
       include: {
         vendor: { select: { name: true, slug: true } },
         category: { select: { name: true } },
         images: { take: 1, orderBy: { position: "asc" } },
       },
-      orderBy: { [order.split(" ")[0]]: order.split(" ")[1] as "asc" | "desc" },
+      orderBy,
       skip,
       take: pageSize,
     }),
-    db.product.count({
-      where: {
-        status: "PUBLISHED",
-        ...(q ? {
-          OR: [
-            { title: { contains: q, mode: "insensitive" } },
-            { description: { contains: q, mode: "insensitive" } },
-            { vendor: { name: { contains: q, mode: "insensitive" } } },
-          ],
-        } : {}),
-        ...(category ? { categoryId: category } : {}),
-        ...(minPrice !== undefined || maxPrice !== undefined ? {
-          priceCents: {
-            ...(minPrice !== undefined ? { gte: minPrice } : {}),
-            ...(maxPrice !== undefined ? { lte: maxPrice } : {}),
-          },
-        } : {}),
-      },
+    db.product.count({ where }),
+    db.category.findMany({
+      where: { parentId: null },
+      orderBy: { name: "asc" },
+      select: { id: true, name: true },
     }),
   ]);
 
   const totalPages = Math.ceil(total / pageSize);
-  const categories = await db.category.findMany({ where: { parentId: null }, take: 20 });
+
+  // Build compact page window
+  const windowPages: number[] = [];
+  for (let i = Math.max(1, pageNum - 2); i <= Math.min(totalPages, pageNum + 2); i++) {
+    windowPages.push(i);
+  }
 
   return (
-    <section className="py-8 px-4">
-      <div className="max-w-7xl mx-auto">
-        <div className="flex flex-col lg:flex-row gap-6 items-end mb-8">
-          <div>
-            <h1 className="text-3xl font-bold">Catalogue</h1>
-            <p className="text-muted-foreground">{total} products found</p>
-          </div>
-          <div className="flex gap-2 w-full lg:w-auto">
-            <input
-              placeholder="Search products…"
-              defaultValue={q || ""}
-              className="flex-1 border border-input rounded-lg px-4 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-campus"
-            />
-            <select
-              defaultValue={sort || ""}
-              className="border border-input rounded-lg px-4 py-2 text-sm bg-background focus:outline-none focus:ring-2 focus:ring-campus"
-            >
-              <option value="">Featured</option>
-              <option value="price-asc">Price: low to high</option>
-              <option value="price-desc">Price: high to low</option>
-              <option value="newest">Newest first</option>
-            </select>
-            <Link href="/products" className="px-4 py-2 border border-input rounded-lg text-sm bg-background hover:bg-muted">
-              Clear filters
-            </Link>
-          </div>
-        </div>
+    <section>
+      <div className="mb-6">
+        <h1 className="text-3xl font-bold text-slate-900">Catalogue</h1>
+        <p className="text-sm text-muted-foreground mt-1">
+          {total.toLocaleString("en-US")} {total === 1 ? "product" : "products"} available
+          {q ? ` matching "${q}"` : ""}
+        </p>
+      </div>
 
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+      <Suspense fallback={null}>
+        <CatalogueFilters
+          categories={categories}
+          initialQ={q || ""}
+          initialCategory={category || ""}
+          initialSort={sort || ""}
+          initialMin={min || ""}
+          initialMax={max || ""}
+        />
+      </Suspense>
+
+      {products.length > 0 ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
           {products.map((p) => (
-            <Link
+            <ProductCard
               key={p.id}
-              href={`/products/${p.id}`}
-              className="group block"
+              product={{
+                id: p.id,
+                title: p.title,
+                priceCents: p.priceCents,
+                stock: p.stock,
+                vendorName: p.vendor.name,
+                categoryName: p.category?.name,
+                imageUrl: p.images[0]?.url,
+              }}
+            />
+          ))}
+        </div>
+      ) : (
+        <div className="rounded-2xl border border-dashed border-slate-300 bg-white py-20 px-4 text-center">
+          <PackageSearch className="h-10 w-10 text-slate-400 mx-auto mb-3" />
+          <h2 className="text-lg font-semibold text-slate-800">No products found</h2>
+          <p className="text-sm text-muted-foreground mt-1">
+            Try adjusting your search or clearing active filters.
+          </p>
+          <Link
+            href="/products"
+            className="mt-5 inline-flex items-center rounded-xl bg-campus px-5 py-2.5 text-sm font-medium text-white hover:bg-campus-dark transition-colors"
+          >
+            Reset filters
+          </Link>
+        </div>
+      )}
+
+      {totalPages > 1 && (
+        <nav
+          className="mt-10 flex flex-wrap items-center justify-center gap-2"
+          aria-label="Pagination"
+        >
+          {pageNum > 1 ? (
+            <Link
+              href={createUrl({ page: String(pageNum - 1), q, category, min, max, sort })}
+              className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors"
             >
-              <div className="rounded-xl border border-border p-4 hover:border-campus transition-colors flex flex-col h-full">
-                <div className="aspect-square bg-muted rounded-lg mb-3 flex items-center justify-center overflow-hidden">
-                  {p.images.length > 0 ? (
-                    <img src={p.images[0].url} alt={p.title} className="h-full w-full object-cover" />
-                  ) : (
-                    <span className="text-muted-foreground text-xs">No image</span>
-                  )}
-                </div>
-                <h3 className="font-semibold line-clamp-1">{p.title}</h3>
-                <p className="text-xs text-muted-foreground">{p.vendor.name}</p>
-                <p className="text-campus font-bold mt-1">Rs. {(p.priceCents / 100).toFixed(2)}</p>
-              </div>
+              <ChevronLeft className="h-4 w-4" /> Prev
+            </Link>
+          ) : (
+            <span className="inline-flex items-center gap-1 rounded-xl border border-slate-100 bg-slate-50 px-3.5 py-2 text-sm font-medium text-slate-400">
+              <ChevronLeft className="h-4 w-4" /> Prev
+            </span>
+          )}
+
+          {windowPages.map((n) => (
+            <Link
+              key={n}
+              href={createUrl({ page: String(n), q, category, min, max, sort })}
+              className={`rounded-xl px-3.5 py-2 text-sm font-medium transition-colors ${
+                n === pageNum
+                  ? "bg-campus text-white shadow-sm"
+                  : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+              }`}
+              aria-current={n === pageNum ? "page" : undefined}
+            >
+              {n}
             </Link>
           ))}
-          {products.length === 0 && (
-            <div className="col-span-full text-center py-20 text-muted-foreground">
-              No products match your filters.
-            </div>
-          )}
-        </div>
 
-        {totalPages > 1 && (
-          <div className="mt-10 flex items-center justify-between">
-            {pageNum > 1 && (
-              <Link
-                href={createUrl({ page: String(pageNum - 1), q, category, min, max, sort })}
-                className="px-4 py-2 border border-input rounded-lg text-sm hover:bg-muted"
-                aria-label="Previous page"
-              >
-                Previous
-              </Link>
-            )}
-            <span className="text-sm text-muted-foreground px-4">
-              Page {pageNum} of {totalPages}
+          <span className="px-2 text-xs text-slate-500">
+            of {totalPages}
+          </span>
+
+          {pageNum < totalPages ? (
+            <Link
+              href={createUrl({ page: String(pageNum + 1), q, category, min, max, sort })}
+              className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+            >
+              Next <ChevronRight className="h-4 w-4" />
+            </Link>
+          ) : (
+            <span className="inline-flex items-center gap-1 rounded-xl border border-slate-100 bg-slate-50 px-3.5 py-2 text-sm font-medium text-slate-400">
+              Next <ChevronRight className="h-4 w-4" />
             </span>
-            {pageNum < totalPages && (
-              <Link
-                href={createUrl({ page: String(pageNum + 1), q, category, min, max, sort })}
-                className="px-4 py-2 border border-input rounded-lg text-sm hover:bg-muted"
-                aria-label="Next page"
-              >
-                Next
-              </Link>
-            )}
-          </div>
-        )}
-      </div>
+          )}
+        </nav>
+      )}
     </section>
   );
 }
